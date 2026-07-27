@@ -102,8 +102,10 @@ if archive_filename != "" and flag_quiet_mode==0:
 
 
 if archive_filename != "":
-    ar = psrchive.Archive_load( archive_filename )
-
+    try:
+        ar = psrchive.Archive_load( archive_filename )
+    except AttributeError:
+        ar = psrchive.Archive.load( archive_filename )
     nbin    = ar.get_nbin()
     nsub    = ar.get_nsubint()
     npol    = ar.get_npol()
