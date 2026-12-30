@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+
+import sys, os, os.path, glob, shutil
+import itertools
+import numpy as np
+
+import matplotlib.pylab as plt
+
+LIGHT_SPEED                                     = 2.99792458e10
+M_SUN_CGS                                       = 1.989e33
+G                                               = 6.67259e-8
+
+def import_parfile( infile ):
+        parfile = open( infile, "r" )
+
+        dict_parfile = {}
+
+        for line in parfile:
+            if line != "\n":
+                split_line = line.split()
+                dict_parfile[ split_line[0] ] = split_line[1]
+                if "D-" in dict_parfile[ split_line[0] ]:
+                    dict_parfile[ split_line[0] ] = dict_parfile[ split_line[0] ].replace("D-", "e-")
+        return dict_parfile
+
+
+def calculate_mass_function_from_Pb_and_xp(Pb_s, xp_cm):
+        f_Mp_grams = (4*np.power(np.pi, 2.) / G ) * (np.power(xp_cm, 3.)  / np.power(Pb_s, 2.))
+        return f_Mp_grams
+
+
+def solve_mass_function_for_Mc_from_f_Mp(inc, f_Mp, Mp=1.4):
+    Mc_min  = f_Mp
+    K = f_Mp / ( np.power( np.sin(inc), 3 ) )               #costante K                                                                                                                                                        
+
+    x_n1            = Mc_min                        #parto dalla x estremo inferiore del range possibile di Mc                                                                                                                 
+    x_n             = Mc_min +1                     #valore a a buffo                                                                                                                                                          
+    count = 0
+
+
+    while ( abs(x_n1 - x_n) > 1.0e-6 ):
+        count = count +1
+        x_n = x_n1
+        y_xn                    =  (x_n**3) / ( (Mp +x_n)**2 ) -  K
+        y_derivative_xn         =  3*(x_n**2) /  ((Mp +x_n)**2 ) -2*(x_n**3) /  ( (Mp +x_n)**3 )
+        
+        x_n1 = x_n - ( y_xn / y_derivative_xn )
+    return x_n1
+
+
+flag_custom_inc = 0
+parfile_name = ""
+Mp_assumed_Msun = 1.4
+list_parfiles = []
+array_inc = range(5, 91, 5)
+
+
+#ARGOMENTI DA SHELL
+string_version = "1.0 (06Apr2026)"
+if (len(sys.argv) == 1):
+    print("Usage: %s { -Pb [d] -xp [ls]  |   -par <parfile> }  [-Mp 1.4]  [ {-allinc | -inc <deg> | -inc \"deg_min,deg_max,deg_step\"]" % (os.path.basename(sys.argv[0])))
+    print()
+    exit()
+elif (("-version" in sys.argv) or ("--version" in sys.argv)):
+    print("Version: %s" % (string_version))
+    exit()
+else:
+        for n in range(1, len(sys.argv)):
+                if (sys.argv[n] == "-Pb"):
+                        Pb_d = np.float64(sys.argv[n+1])
+                elif (sys.argv[n] == "-xp"):
+                        xp_ls = np.float64(sys.argv[n+1])
+                elif (sys.argv[n] == "-Mp"):
+                        Mp_assumed_Msun = np.float64(sys.argv[n+1])
+                        
+                elif (sys.argv[n] == "-par"):
+                        string_files = sys.argv[n+1]
+                        if ("*" in string_files) or ("?" in string_files):
+                                list_parfiles = sorted(glob.glob(string_files.strip("\"")))
+                        else:
+                                list_parfiles = string_files.replace(" ","").split(",")
+                elif (sys.argv[n] == "-allinc"):
+                        flag_custom_inc = 1
+                elif (sys.argv[n] == "-inc"):
+                        flag_custom_inc = 1
+                        if len(sys.argv[n+1].split(",")) == 3:
+                                deg_min,deg_max,deg_step=[np.float64(x) for x in sys.argv[n+1].split(",")]
+                                print(deg_min,deg_max,deg_step)
+                                array_inc = np.arange(deg_min,deg_max + 0.5*deg_step, deg_step)  #include end limit
+                                
+                        elif len(sys.argv[n+1].split(",")) == 1:
+                                array_inc = [np.float64(sys.argv[n+1])]
+                        else:
+                                print("ERROR! Inclination values not correctly specified!")
+                                exit()
+
+
+N_parfiles = len(list_parfiles)
+                    
+if N_parfiles == 0:
+        Pb_s = Pb_d*86400
+        xp_cm = xp_ls * LIGHT_SPEED
+                
+        f_Mp_grams = calculate_mass_function_from_Pb_and_xp(Pb_s, xp_cm)
+        f_Mp_Msun = f_Mp_grams / M_SUN_CGS
+
+        print("%30s = %.6e Msun" % ("f(Mp)", f_Mp_Msun))
+
+        
+        if flag_custom_inc == 0:
+                Mc_Msun_90deg = solve_mass_function_for_Mc_from_f_Mp(inc=90*np.pi/180., f_Mp=f_Mp_Msun, Mp=Mp_assumed_Msun)
+                Mc_Msun_60deg = solve_mass_function_for_Mc_from_f_Mp(inc=60*np.pi/180., f_Mp=f_Mp_Msun, Mp=Mp_assumed_Msun)
+                print()
+                print("%30s, Mp = %.2f Msun) = %.4f Msun" % ("Minimum Mc (inc=90 deg", Mp_assumed_Msun, Mc_Msun_90deg))
+                print("%30s, Mp = %.2f Msun) = %.4f Msun" % ("Median Mc (inc=60 deg", Mp_assumed_Msun, Mc_Msun_60deg))
+                
+        elif flag_custom_inc == 1:
+                for i in array_inc:
+                        Mc_Msun = solve_mass_function_for_Mc_from_f_Mp(inc= i *np.pi/180., f_Mp=f_Mp_Msun, Mp=Mp_assumed_Msun)
+                        print("Mc (inc= %2d deg, Mp = %.2f Msun) = %.4f Msun" % (i, Mp_assumed_Msun, Mc_Msun))
+
+
+
+
+                        
+        
+elif N_parfiles == 1:
+        parfile_name = list_parfiles[0]
+        dict_parfile = import_parfile(parfile_name)
+        try:
+                Pb_s = np.float64(dict_parfile['PB']) * 86400
+        except KeyError:
+                Pb_s = 1. / np.float64(dict_parfile['FB0'])
+        xp_cm = np.float64(dict_parfile['A1']) * LIGHT_SPEED
+
+        
+        f_Mp_grams = calculate_mass_function_from_Pb_and_xp(Pb_s, xp_cm)
+        f_Mp_Msun = f_Mp_grams / M_SUN_CGS
+
+        print("%30s = %.6e Msun" % ("f(Mp)", f_Mp_Msun))
+
+        if flag_custom_inc == 0:
+                Mc_Msun_90deg = solve_mass_function_for_Mc_from_f_Mp(inc=90*np.pi/180., f_Mp=f_Mp_Msun, Mp=Mp_assumed_Msun)
+                Mc_Msun_60deg = solve_mass_function_for_Mc_from_f_Mp(inc=60*np.pi/180., f_Mp=f_Mp_Msun, Mp=Mp_assumed_Msun)
+                print()
+                print("%30s, Mp = %.2f Msun) = %.4f Msun" % ("Minimum Mc (inc=90 deg", Mp_assumed_Msun, Mc_Msun_90deg))
+                print("%30s, Mp = %.2f Msun) = %.4f Msun" % ("Median Mc (inc=60 deg", Mp_assumed_Msun, Mc_Msun_60deg))
+
+        elif flag_custom_inc == 1:
+                for i in array_inc:
+                        Mc_Msun = solve_mass_function_for_Mc_from_f_Mp(inc= i *np.pi/180., f_Mp=f_Mp_Msun, Mp=Mp_assumed_Msun)
+                        print("Mc (inc= %2d deg, Mp = %.2f Msun) = %.4f Msun" % (i, Mp_assumed_Msun, Mc_Msun))
+
+
+                        
+elif N_parfiles > 1:
+        for i in range(N_parfiles):
+                parfile_name = list_parfiles[i]
+        
+                dict_parfile = import_parfile(parfile_name)
+
+                if 'BINARY' in list(dict_parfile.keys()):
+                        try:
+                                Pb_s = np.float64(dict_parfile['PB']) * 86400
+                        except KeyError:
+                                Pb_s = 1. / np.float64(dict_parfile['FB0'])
+                        xp_cm = np.float64(dict_parfile['A1']) * LIGHT_SPEED
+                        try:
+                                psrname = dict_parfile['PSR']
+                        except:
+                                psrname = dict_parfile['PSRJ']
+                                
+                        f_Mp_grams = calculate_mass_function_from_Pb_and_xp(Pb_s, xp_cm)
+                        f_Mp_Msun = f_Mp_grams / M_SUN_CGS
+                        
+
+                        Mc_Msun_90deg = solve_mass_function_for_Mc_from_f_Mp(inc=90*np.pi/180., f_Mp=f_Mp_Msun, Mp=Mp_assumed_Msun)
+                        Mc_Msun_60deg = solve_mass_function_for_Mc_from_f_Mp(inc=60*np.pi/180., f_Mp=f_Mp_Msun, Mp=Mp_assumed_Msun)
+                        
+                        print("%15s  %30s, Mp = %.2f Msun) = %.4f Msun" % (psrname, "--> Minimum Mc (inc=90 deg", Mp_assumed_Msun, Mc_Msun_90deg))
