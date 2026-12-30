@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+
+#################### ALESSANDRO RIDOLFI ########################
+#                 Version 1.0.1 (30Dec2026)                    #
+################################################################
+
+
+import sys, os, os.path, glob
+import random, time, gc, copy
+import numpy as np
+import subprocess
+
+import psrchive
+import astropy.time
+
+flag_frequency_only = 0
+flag_time_only = 0
+
+
+#SHELL ARGUMENTS
+string_version = "1.0 (30Dec2026)"
+if (len(sys.argv) == 1 or ("-h" in sys.argv) or ("-help" in sys.argv) or ("--help" in sys.argv)):
+    print("Usage: %s -obs \"<archives*.ar>\"" % (os.path.basename(sys.argv[0]))) 
+    exit()
+elif (("-version" in sys.argv) or ("--version" in sys.argv)):
+    print("Version: %s" % (string_version))
+    exit()
+else:
+    for j in range( 1, len(sys.argv)):
+        if (sys.argv[j] == "-obs"):
+            string_files_source = sys.argv[j+1]
+            if ("*" in string_files_source) or ("?" in string_files_source):
+                list_files_source = sorted(glob.glob(string_files_source.strip("\"")))
+            else:
+                list_files_source = string_files_source.replace(" ","").split(",")
+            N_files_source = len(list_files_source)
+
+print()
+print("#"*67)
+print("#" + " "*10 + "PSRALEX - %-20s" % (os.path.basename(sys.argv[0])) + " "*9 + "#")
+print("#"*67)
+print()
+
+
+
+
+for n in range(N_files_source):
+    print("%50s " % (list_files_source[n]))
+
+print()
+print()
+ 
+
+for n in range(N_files_source):
+        obs_filename = list_files_source[n]
+        print("***************************************")
+        print("%s" % (obs_filename))
+        print()  
+        try:
+            ar_source = psrchive.Archive_load( obs_filename )
+        except AttributeError:
+            ar_source = psrchive.Archive.load( obs_filename )
+        
+        nsub = ar_source.get_nsubint()
+        nchan = ar_source.get_nchan()
+
+        flag_found_FIRST_nonempty_subint = 0
+
+        index_first_nonempty_subint = 0
+        index_last_nonempty_subint = 1
+        
+        list_subint_to_zap = []
+
+        weights = ar_source.get_weights()
+
+        for i in range(0,nsub):
+            if np.count_nonzero(weights[i]) != 0:  #if the values are all zero
+                if flag_found_FIRST_nonempty_subint == 0:
+                    index_first_nonempty_subint = i
+                    flag_found_FIRST_nonempty_subint = 1
+                else:
+                    index_last_nonempty_subint = i
+
+        index_midpoint_obs_subint = int((index_last_nonempty_subint + index_first_nonempty_subint) /2. )
+
+        MJD_midpoint = ar_source.get_mjds()[index_midpoint_obs_subint]
+        UTC_midpoint = astropy.time.Time(MJD_midpoint, format='mjd', scale='utc')
+        UTC_midpoint.format = 'iso'
+
+        string_date_for_tilesim = str(UTC_midpoint).replace("-", ".")
+        
+        print("FIRST non-empty subint: %d" % (index_first_nonempty_subint))
+        print("LAST  non-empty subint: %d" % (index_last_nonempty_subint))
+        print("MID-POINT       subint: %d --> MJD: %.5f --> UTC: %s" % (index_midpoint_obs_subint, MJD_midpoint, string_date_for_tilesim))
+        
+        array_weights = ar_source.get_weights()[index_first_nonempty_subint]
+
+        index_first_freq_channel = np.argmax(array_weights)
+        index_last_freq_channel  = len(array_weights) -  np.argmax(array_weights[::-1]) -1   #np.argmax returns the first occurrance. Here I reverse the array to find the last occurrance
+        
+        freq_min_MHz = ar_source.get_frequencies()[index_first_freq_channel]
+        freq_max_MHz = ar_source.get_frequencies()[index_last_freq_channel]
+        freq_center_MHz = np.fabs(   (freq_max_MHz + freq_min_MHz) / 2.)
+
+        print("First non-zero frequency channel: %4d  --> %.5f MHz" % (index_first_freq_channel, freq_min_MHz))
+        print("Last non-zero frequency channel: %4d  --> %.5f MHz" % (index_last_freq_channel, freq_max_MHz))
+        print("Center freq: |(%.4f + %.4f)/2 | = %.4f" % (freq_max_MHz, freq_min_MHz, freq_center_MHz))
+        print()
+        print("MIDFREQ=%.4e Hz" % (freq_center_MHz*1.0e6))
+        print("DATETIME_MIDPOINT=\"%s\" " % (string_date_for_tilesim))
+        print()
+
+
+
+
