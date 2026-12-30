@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+
+import sys, os, os.path, glob, shutil, time
+import itertools
+import numpy as np
+
+import matplotlib.pylab as plt
+
+outfilename = ""
+flag_adjacent_only = 0
+
+verbosity_level = 1
+
+string_version = "1.0 (29Dec2026)"
+
+#SHELL_ARGUMENTS
+if (len(sys.argv) == 1):
+    print("Usage: %s -T0 \"T0_1,T0_2,..,T0_N\" -Pb [d] -search_err [d] [-o <outfile.txt>] [-adjonly] [-v]" % (os.path.basename(sys.argv[0])))
+    print()
+    exit()
+else:
+    for n in range(1, len(sys.argv)):
+        if (sys.argv[n] == "-T0"):
+            list_T0s = sorted([ np.float64(x)  for x in sys.argv[n+1].strip().split(",")])
+        elif (sys.argv[n] == "-Pb"):
+            Pb_guess = np.float64(sys.argv[n+1])
+        elif (sys.argv[n] == "-search_err"):
+            search_err = np.float64(sys.argv[n+1])
+        elif (sys.argv[n] == "-o"):
+            outfilename = sys.argv[n+1]
+            outfile = open(outfilename, "w")
+        elif (sys.argv[n] == "-adjonly"):
+            flag_adjacent_only = 1
+        elif (sys.argv[n] == "-v"):
+            verbosity_level = 2
+
+            
+
+
+Pb_min = Pb_guess - search_err
+Pb_max = Pb_guess + search_err
+
+if flag_adjacent_only == 1:
+    list_combs = []
+    for n in range(len(list_T0s)-1):
+        list_combs.append(  [ list_T0s[n], list_T0s[n+1] ] )
+else: 
+    list_combs = [ sorted(list(x)) for x in itertools.combinations(list_T0s, 2)]
+
+
+
+
+N_combs = len(list_combs)
+list_Pbs = []
+list_Pbs_ns = []
+
+if verbosity_level >= 2:
+    print("list_combs: %s" % (list_combs))
+
+for i in range(N_combs):
+  
+    T0_diff = list_combs[i][1] - list_combs[i][0]
+    if verbosity_level >= 2:
+        print("*********************************")
+        print(" i = %2d   ---> DIFF = %.10f - %.10f = %.10f" % (i, list_combs[i][1],  list_combs[i][0], T0_diff))
+        print() 
+    n = 1
+    
+    list_Pbs.append([])
+    list_Pbs_ns.append([])
+    
+    while (n != 0):
+        Pb = T0_diff / n
+        if verbosity_level >= 2:
+            print("n = %4d     -------> T0_diff / %4d  = %15.6f d / %4d = %15.6f d" % (n, n, T0_diff, n, Pb), end=' ')
+        if ( Pb > Pb_min and Pb < Pb_max):
+            
+            list_Pbs[i].append(Pb)
+            list_Pbs_ns[i].append(n)
+            if verbosity_level >= 2:
+                print("   --> IN THE RANGE")
+        else:
+            if verbosity_level >= 2:
+                print("   --> not in the range")
+
+        n = n+1
+
+        if (Pb < Pb_min):
+            n = 0
+
+
+
+
+if outfilename != "":
+    max_number_of_Pbs = np.amax( [ len(x) for x in list_Pbs   ]    )
+    
+
+    if flag_adjacent_only == 1:
+        for i in range(max_number_of_Pbs):
+            line = ""
+            for n in range(N_combs):
+                if i < len(list_Pbs[n]):
+                    line = line + "%25.19f, \t %25.19f, \t %25.19f, \t %5d, \t" % ( 0.5*(list_combs[n][1]+list_combs[n][0]), list_Pbs[n][i], 0.5*(list_combs[n][1]-list_combs[n][0]), list_Pbs_ns[n][i])
+                    if verbosity_level >= 2:
+                        print("n = %s ---> line = %s" % (n, line))
+                else:
+                    if verbosity_level >= 2:
+                        line = line + "%25s, \t %25s, \t %25s, \t %5s, \t" % ("", "", "", "")
+                
+            line = line + "\n"
+            if verbosity_level >= 2:
+                print("index = %4d ---> %s "  % (i, line), end=' ')
+                print("##################################################################################################################################################################################################################")
+            outfile.write(line)
+
+
+
+
+
+    else:
+        for i in range(max_number_of_Pbs):
+            line = ""
+            for n in range(N_combs):
+                if i < len(list_Pbs[n]):
+                    line = line + "%25d, \t %25.19f, \t %5d, \t" % (n, list_Pbs[n][i], list_Pbs_ns[n][i]) 
+                else:
+                    line = line + "%25s, \t %25s, \t %5s, \t" % ("", "", "")
+                
+            line = line + "\n"
+            if verbosity_level >= 2:
+                print("index = %4d ---> %s "  % (i, line), end=' ')
+        
+            outfile.write(line)
+    outfile.close()
+
+for k in range( len(list_Pbs) ):
+    print() 
+    for j in range(len(list_Pbs[k])):
+        print("Trial Pb index: %-6d  -->   Pb = %.20f days" % (list_Pbs_ns[k][j], list_Pbs[k][j]))
+
+
+plt.figure()
+plt.ylim([Pb_min,Pb_max])
+plt.yticks(np.linspace(Pb_min,Pb_max,10) )
+plt.axhline(y=Pb_guess)
+
+
+print()
+print("Number of gap combinations = ", N_combs)
+print()
+print()
+for i in range(N_combs):
+    my_x = (i+1)*np.ones(len(list_Pbs[i]))
+    my_y = np.array(list_Pbs[i])
+    plt.errorbar(x=my_x, y=my_y, xerr=0.3, fmt='o')
+    plt.xlabel("Gap Number")
+    plt.ylabel("Trial Pb (days)")
+    for n in range(len(np.array(list_Pbs[i]))):
+        plt.text( my_x[n], my_y[n], "%d" % list_Pbs_ns[i][n] )
+
+
+plt.show()
