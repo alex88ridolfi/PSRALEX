@@ -2,10 +2,31 @@
 
 import sys
 import numpy as np
+import scipy
 
 G            = 6.67259e-8           # cm^3 /g s^2
 LIGHT_SPEED  = 2.99792458e10        # cm/s
 M_SUN_CGS    = 1.989e33             # g
+
+def func_acc_max_for_circular_binary_implicit(x, Mp_Msun, Pb_s, inc_rad, acc_max_cms2):
+    K = (acc_max_cms2 / ( np.sin(inc_rad) * (4*(np.pi**2))**(2/3.)    ))        *        (    ((Pb_s**4.)/(G*M_SUN_CGS))**(1/3.)     )
+    return x /( (Mp_Msun + x)**(2./3.) ) - K
+
+def func_acc_max_for_circular_binary_implicit_derivative(x, Mp_Msun, Pb_s, inc_rad, acc_max_cms2):
+    return (Mp_Msun + x)**(-2/3.)    - (2/3.)*x*((Mp_Msun + x)**(-5/3.))
+
+
+
+def calculate_max_acceleration_cms2_from_zmax(zmax, Tobs_s, P_s):
+    """
+    zmax = acc_l_cm_s2 * (Tobs**2) / (c * P_s)
+    """
+
+    c = LIGHT_SPEED
+    acc_l_cm_s2 = zmax * c * P_s / (Tobs_s**2)
+
+    return acc_l_cm_s2
+
 
 def calculate_accelsearch_zmax(P, Pb, Mp, Mc, T):
         """
@@ -23,33 +44,56 @@ def calculate_accelsearch_zmax(P, Pb, Mp, Mc, T):
         return z_max
 
 
-#ARGOMENTI DA SHELL
+list_zmax = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200]
+flag_zmax_vs_Mc = 0
+string_version = "1.0 (30Dec2026)"
+#SHELL ARGUMENTS
 if (len(sys.argv) == 1):
-    print("Usage: alex_zmax -P [s] -Pb [d] -Mp [Msun] -Mc [Msun] -T [s]")
+    print("Usage (mode 1): alex_zmax -P [s] -Pb [d] -Mp [Msun] -Mc [Msun] -Tobs [s]")
+    print("Usage (mode 2): alex_zmax -P [s] -Pb [d] -Mp [Msun] -Tobs [s] -zmax_vs_Mc")
     print()
     exit()
 else:
-    for n in range(1, len(sys.argv)-1):
+    for n in range(1, len(sys.argv)):
         if (sys.argv[n] == "-P"):
             P = np.float64(sys.argv[n+1])
         elif (sys.argv[n] == "-Pb"):
             Pb = np.float64(sys.argv[n+1]) * 86400  #convert from days to seconds
         elif (sys.argv[n] == "-Mp"):
-            Mp = np.float64(sys.argv[n+1]) * M_SUN_CGS
+            Mp_Msun = np.float64(sys.argv[n+1])
+            Mp = Mp_Msun * M_SUN_CGS
         elif (sys.argv[n] == "-Mc"):
-            Mc = np.float64(sys.argv[n+1]) * M_SUN_CGS
-        elif (sys.argv[n] == "-T"):
-            T = np.float64(sys.argv[n+1])
-       
+            Mc_Msun = np.float64(sys.argv[n+1])
+            Mc = Mc_Msun * M_SUN_CGS
+        elif (sys.argv[n] == "-Tobs"):
+            Tobs_s = np.float64(sys.argv[n+1])
+        elif (sys.argv[n] == "-zmax_vs_Mc"):
+            flag_zmax_vs_Mc = 1
 
+
+
+if flag_zmax_vs_Mc == 0:
+        print("Mode: 1")
+elif flag_zmax_vs_Mc == 1:
+        print("Mode: 2")
+print()
 
 print("    P = %.6f s = %.3f ms" % (P, P*1.0e3))
-print("   Pb = %.5f s = %.3f h = %.4f d" % (Pb, Pb/3600., Pb/86400.))
-print("   Mp = %.5f Msun" % (Mp/M_SUN_CGS))
-print("   Mc = %.5f Msun" % (Mc/M_SUN_CGS))
-print(" Tobs = %.2f s = %.3f h" % (T, T/3600.))
+print(" Tobs = %.2f s = %.3f h" % (Tobs_s, Tobs_s/3600.))
+print("   Pb = %.5f s = %.3f h = %.4f days" % (Pb, Pb/3600., Pb/86400.))
+print("   Mp = %.5f Msun" % (Mp_Msun))
+print()
 
+if flag_zmax_vs_Mc == 0:
+        print("   Mc = %.5f Msun" % (Mc_Msun))
+        z_max = calculate_accelsearch_zmax(P, Pb, Mp, Mc, Tobs_s)
+        print()
+        print("-> z_max = %d  (For the fundamental harmonic. Multiply by n for the n-th harmonic)" % (int(z_max) + 1 ))
 
-z_max = calculate_accelsearch_zmax(P, Pb, Mp, Mc, T)
-print() 
-print("-> z_max = %d  (For the fundamental harmonic. Multiply by n for the n-th harmonic)" % (int(z_max) + 1 ))
+elif flag_zmax_vs_Mc == 1:
+    print("%22s   %20s   %20s" % ("zmax (fund. harmonic)", "Acc_max (m/s^2)", "Mc_max (Msun)"))
+    for zmax in list_zmax:
+        acc_max_cms2 = calculate_max_acceleration_cms2_from_zmax(zmax, Tobs_s, P)
+        acc_max_ms2  = acc_max_cms2 / 100.
+        Mc_max_Msun    = scipy.optimize.newton( func = func_acc_max_for_circular_binary_implicit, x0=Mp_Msun, fprime=func_acc_max_for_circular_binary_implicit_derivative, args=(Mp_Msun, Pb, 90*np.pi/180., acc_max_cms2)  )
+        print("%22.0f   %20.2f   %20.3f" % (zmax, acc_max_ms2, Mc_max_Msun))
