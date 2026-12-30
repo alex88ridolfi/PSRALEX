@@ -1,8 +1,8 @@
-#!/usr/bin/env python2
+#!/usr/bin/env python3
 
 #################### ALESSANDRO RIDOLFI ########################
-#                     Version 1.0-beta1                        #
-#                    Bonn, November 2017                       #
+#                        Version 1.0                           #
+#        Bonn, November 2017 to Rome, December 2026            #
 ################################################################
 
 
@@ -74,16 +74,16 @@ Mp_assumed_Msun = 1.4
 #ARGOMENTI DA SHELL              
 string_version = "1.0-beta1 (12Nov2017)"
 if (len(sys.argv) == 1 or ("-h" in sys.argv) or ("-help" in sys.argv) or ("--help" in sys.argv)):
-        print "USAGE: %s { -Pb [d] -xp [ls]  |   -par <parfile> } [-Mp Msun] [-allinc]" % (os.path.basename(sys.argv[0]))
-        print
+        print("USAGE: %s { -Pb [d] -xp [ls]  |   -par <parfile> } [-Mp Msun] [-allinc]" % (os.path.basename(sys.argv[0])))
+        print()
         exit()
 elif (("-version" in sys.argv) or ("--version" in sys.argv)):
-        print "Version: %s" % (string_version)
+        print("Version: %s" % (string_version))
         exit()
 else:
     for n in range(1, len(sys.argv)):
         if (sys.argv[n] == "-Pb"):
-            Pb_d = np.float64(sys.argv[n+1])
+            Pb_days = np.float64(sys.argv[n+1])
         elif (sys.argv[n] == "-xp"):
             xp_lts = np.float64(sys.argv[n+1])
         elif (sys.argv[n] == "-par"):
@@ -94,13 +94,13 @@ else:
             Mp_assumed_Msun = np.float64(sys.argv[n+1])
 
 if parfile_name == "":
-    Pb_s = Pb_d*86400
+    Pb_s = Pb_days*86400
     xp_cm = xp_lts * LIGHT_SPEED
 else:
     dict_parfile = import_parfile(parfile_name)
     try:
         Pb_days = np.float64(dict_parfile['PB'])
-        Pb_s = np.float(dict_parfile['PB']) * 86400
+        Pb_s = np.float64(dict_parfile['PB']) * 86400
     except KeyError:
         Pb_s = 1. / np.float64(dict_parfile['FB0'])
         Pb_days = Pb_s/86400.
@@ -114,19 +114,19 @@ f_Mp_Msun = f_Mp_grams / M_SUN_CGS
 
 
 
-print "%30s = %.4e Msun" % ("Pulsar mass function, f(Mp)", f_Mp_Msun)
-print
+print("%30s = %.4e Msun" % ("Pulsar mass function, f(Mp)", f_Mp_Msun))
+print()
 if flag_allinc == 0:
     Mc_Msun_90deg = solve_mass_function_for_Mc_from_f_Mp(inc_rad=90*np.pi/180., f_Mp_Msun=f_Mp_Msun, Mp_Msun=Mp_assumed_Msun)
     Mc_Msun_60deg = solve_mass_function_for_Mc_from_f_Mp(inc_rad=60*np.pi/180., f_Mp_Msun=f_Mp_Msun, Mp_Msun=Mp_assumed_Msun)
 
-    print "%30s, Mp = %.2f Msun) = %7.4f Msun" % ("Minimum Mc (inc=90 deg", Mp_assumed_Msun, Mc_Msun_90deg)
-    print "%30s, Mp = %.2f Msun) = %7.4f Msun" % ("Median Mc (inc=60 deg", Mp_assumed_Msun, Mc_Msun_60deg)
+    print("%30s, Mp = %.2f Msun) = %7.4f Msun" % ("Minimum Mc (inc=90 deg", Mp_assumed_Msun, Mc_Msun_90deg))
+    print("%30s, Mp = %.2f Msun) = %7.4f Msun" % ("Median Mc (inc=60 deg", Mp_assumed_Msun, Mc_Msun_60deg))
 
 elif flag_allinc == 1:
-    print "====================="*10
-    print "%18s %18s %18s %18s %18s %18s %18s %18s %18s %18s" % ("Mp (Msun, assumed)", "inc (deg)", "---> Mc (Msun)", "q (Mp/Mc)", "a_p (Rsun)", " + a_c (Rsun)", "= a (Rsun)", "RL_comp (Rsun)", " + RL_pulsar (Rsun)", "= RLc + RLp (Rsun)")
-    print "====================="*10
+    print("====================="*10)
+    print("%18s %18s %18s %18s %18s %18s %18s %18s %18s %18s" % ("Mp (Msun, assumed)", "inc (deg)", "---> Mc (Msun)", "q (Mp/Mc)", "a_p (Rsun)", " + a_c (Rsun)", "= a (Rsun)", "RL_comp (Rsun)", " + RL_pulsar (Rsun)", "= RLc + RLp (Rsun)"))
+    print("====================="*10)
     for i in range(5, 91, 5):
         inc_rad = i *np.pi/180
         Mc_Msun = solve_mass_function_for_Mc_from_f_Mp(inc_rad=inc_rad, f_Mp_Msun=f_Mp_Msun, Mp_Msun=Mp_assumed_Msun)
@@ -141,4 +141,4 @@ elif flag_allinc == 1:
         RL_pulsar = calculate_roche_lobe_of_companion_in_cm_with_Eggleton(a_cm, Mc_Msun, Mp_assumed_Msun)/R_SUN_CGS
 
 
-        print "%18.2f %18.2f %18.4f %18.4f %18.3f %18.3f %18.3f %18.3f %18.3f %18.3f" % (Mp_assumed_Msun, i, Mc_Msun, q, ap_cm/R_SUN_CGS, ac_cm/R_SUN_CGS, a_cm/R_SUN_CGS,  RL_comp, RL_pulsar, RL_comp+RL_pulsar)
+        print("%18.2f %18.2f %18.4f %18.4f %18.3f %18.3f %18.3f %18.3f %18.3f %18.3f" % (Mp_assumed_Msun, i, Mc_Msun, q, ap_cm/R_SUN_CGS, ac_cm/R_SUN_CGS, a_cm/R_SUN_CGS,  RL_comp, RL_pulsar, RL_comp+RL_pulsar))
