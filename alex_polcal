@@ -408,7 +408,7 @@ list_cals = ["--"]
 start_step = 0 
 
 #SHELL ARGUMENTS
-string_version = "1.0 (29Dec2026)"
+string_version = "1.0 (30Dec2026)"
 
 if (len(sys.argv) == 1 or ("-h" in sys.argv) or ("-help" in sys.argv) or ("--help" in sys.argv)):
     print("Usage: %s -e newext -ar <pulsar_archive> -cal <pulsar_cal> [-o <outfile_name>] [-auto \"s3 c; s5 r1 -1000,1000,300; s6 d\"] [-start_step 5]" % (os.path.basename(sys.argv[0])))

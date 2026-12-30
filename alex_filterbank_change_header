@@ -17,7 +17,7 @@ machine_id = -1
 telescope_id = -1
 
 #ARGOMENTI DA SHELL
-string_version = "1.0 (29Dec2026)"
+string_version = "1.0 (30Dec2026)"
 if (len(sys.argv) == 1 or ("-h" in sys.argv) or ("-help" in sys.argv) or ("--help" in sys.argv)):
     print("USAGE: %s -telescope {NC,SRT,Arecibo,Nancay,Parkes,Jodrell,GBT,Effelsberg,MeerKAT} [-machine_id {0,1,2,3,4...}] -files \"*.fil\" " % (os.path.basename(sys.argv[0])))
     print()

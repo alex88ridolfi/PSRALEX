@@ -11,7 +11,7 @@ flag_adjacent_only = 0
 
 verbosity_level = 1
 
-string_version = "1.0 (29Dec2026)"
+string_version = "1.0 (30Dec2026)"
 
 #SHELL_ARGUMENTS
 if (len(sys.argv) == 1):
