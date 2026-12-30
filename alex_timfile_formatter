@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+# coding=UTF-8
+import os, sys, glob, copy
+
+import numpy as np
+
+""" 
+Alessandro Ridolfi, Bonn 2016
+"""
+
+list_sites_T1 = ["1", "2", "3", "4", "5", "6", "7", "8", "c", "f", "g", "q", "i", "t", "w", "x", "z"]
+list_sites_T2 = ["gbt", "atca", "ao", "hobart", "nanshan", "tid43", "pks", "jb", "vla", "ncy", "eff", "jbdfb", "wsrt", "lofar", "ncyobs", "lwa1", "srt"]
+
+dict_obs_sites = {'1':"gbt" , '2':"atca", '3':"ao",'4':"hobart",'5':"nanshan",'6':"tid43",'7':"pks",'8':"jb",'c':"vla",'f':"ncy",'g':"eff",'q':"jbdfb",'i':"wsrt",'t':"lofar",'w':"ncyobs",'x':"lwa1",'z':"srt"}
+
+def convert_obs_flag_T1_to_T2(flag_T1):
+        #print "Flag T1: ", flag_T1
+        if flag_T1=="1":                  flag_T2="gbt"
+        elif flag_T1=="2":                flag_T2="atca"
+        elif flag_T1=="3":                flag_T2="ao"
+        elif flag_T1=="4":                flag_T2="hobart"
+        elif flag_T1=="5":                flag_T2="nanshan"
+        elif flag_T1=="6":                flag_T2="tid43"
+        elif flag_T1=="7":                flag_T2="pks"
+        elif flag_T1=="8":                flag_T2="jb"
+        elif flag_T1=="c":                flag_T2="vla"
+        elif flag_T1=="f":                flag_T2="ncy"
+        elif flag_T1=="g":                flag_T2="eff"
+        elif flag_T1=="q":                flag_T2="jbdfb"
+        elif flag_T1=="i":                flag_T2="wsrt"
+        elif flag_T1=="t":                flag_T2="lofar"
+        elif flag_T1=="w":                flag_T2="ncyobs"
+        elif flag_T1=="x":                flag_T2="lwa1"
+        elif flag_T1=="z":                flag_T2="srt"
+        return flag_T2
+
+def convert_obs_flag_T2_to_T1(flag_T2):
+        if flag_T2=="gbt":                flag_T1="1"
+        elif flag_T2=="atca":             flag_T1="2"
+        elif flag_T2=="ao":               flag_T1="3"
+        elif flag_T2=="hobart":           flag_T1="4"
+        elif flag_T2=="nanshan":          flag_T1="5"
+        elif flag_T2=="tid43":            flag_T1="6"
+        elif flag_T2=="pks":              flag_T1="7"
+        elif flag_T2=="jb":               flag_T1="8"
+        elif flag_T2=="vla":              flag_T1="c"
+        elif flag_T2=="ncy":              flag_T1="f"
+        elif flag_T2=="eff":              flag_T1="g"
+        elif flag_T2=="jbdfb":            flag_T1="q"
+        elif flag_T2=="wsrt":             flag_T1="i"
+        elif flag_T2=="lofar":            flag_T1="t"
+        elif flag_T2=="ncyobs":           flag_T1="w"
+        elif flag_T2=="lwa1":             flag_T1="x"
+        elif flag_T2=="srt":              flag_T1="z"
+
+        return flag_T1
+
+
+def import_timfile(timfile_name):
+        timfile = open( timfile_name, "r" )
+
+        list_timfile = []
+
+        for line in timfile:
+                if line != "\n":
+                        list_timfile.append(line.strip())
+
+        return list_timfile
+
+
+def is_number(s):
+        try:
+                float(s)
+                return True
+        except ValueError:
+                return False
+
+
+def convert_from_model_to_princeton(list_columns, line_to_convert):
+        split_line = line_to_convert.split()
+        if len(split_line) < 4 or (line_to_convert.startswith("C ") and len(split_line) != 6 and \
+                                   not all(x.replace(".", "").isdigit()==True for x in split_line[1:])): # 6 column = C+ toa in princeton format and check if they are all numbers
+                if line_to_convert.startswith("FORMAT"):
+                        line_to_convert = ""
+                return line_to_convert
+        
+        
+        index_archivename      = list_columns.index("archivename")
+        index_site             = list_columns.index("site")
+        index_freq             = list_columns.index("freq")
+        index_toa              = list_columns.index("toa")
+        index_toa_err          = list_columns.index("toa_err")
+        if "dm"	in list_columns:
+                index_dm       = list_columns.index("dm")
+                dm             = split_line[index_dm   + offset_comment]
+        else:
+                dm = "0.0000"
+
+        offset_comment = 0
+        string_comment = ""
+        if line_to_convert.startswith("C "):
+                offset_comment = 1
+                string_comment = "C "
+
+
+
+        site       = split_line[index_site + offset_comment]
+        freq       = split_line[index_freq + offset_comment]
+
+        toa        = split_line[index_toa  + offset_comment]      ; toa_integer, toa_decimal = toa.split(".")
+        if len(toa_decimal) < 13:
+                diff_len = 13 - len(toa_decimal)
+                toa_decimal = toa_decimal + diff_len*"0"
+        toa_err    = split_line[index_toa_err + offset_comment]
+        
+        if site in list_sites_T2:
+                site = convert_obs_flag_T2_to_T1(site)
+
+        string_site     = site
+        string_freq     = "%8.3f" % (np.float64(freq))
+        string_dm       = "%.5f" % (np.float64(dm))
+        string_toa      = "%s.%s" % (toa_integer, toa_decimal[:13])
+        string_toa_err  = "%7.3f" % (np.float64(toa_err))
+
+        line_princeton = "%s%s               %s %s  %s                 %s" % (string_comment, string_site, string_freq, string_toa, string_toa_err, string_dm)
+
+        return line_princeton
+
+
+
+def convert_from_model_to_tempo2(list_columns, line_to_convert, string_group_label):
+        split_line = line_to_convert.split()
+        if len(split_line) < 4 or (line_to_convert.startswith("C ") and not all(x.replace(".", "").isdigit()==True for x in split_line[1:])): # 6 column = C+ toa in princeton format and check if they are all numbers
+                if line_to_convert.startswith("FORMAT") or line_to_convert.startswith("JUMP") or line_to_convert=="MODE 1":
+                        line_to_convert = ""
+                return line_to_convert
+
+        index_site             = list_columns.index("site")
+        index_freq             = list_columns.index("freq")
+        index_toa              = list_columns.index("toa")
+        index_toa_err          = list_columns.index("toa_err")
+        if "dm" in list_columns:
+                index_dm       = list_columns.index("dm")
+                dm             = split_line[index_dm   + offset_comment]
+        else:
+                dm = "0.0000"
+        
+
+        offset_comment = 0
+        string_comment = ""
+
+        if line_to_convert.startswith("C "):
+                offset_comment = 1
+                string_comment = "C "
+
+        if "archivename" in list_columns:
+                index_archivename      = list_columns.index("archivename")
+                archivename = split_line[index_archivename + offset_comment]
+        else:
+                archivename = "unknown"
+
+
+
+        site       = split_line[index_site + offset_comment]
+        freq       = split_line[index_freq + offset_comment]
+        toa        = split_line[index_toa + offset_comment]
+        print("toa = ", toa)
+        toa_integer, toa_decimal = toa.split(".")
+        if len(toa_decimal) < 13:
+                diff_len = 13 - len(toa_decimal)
+                toa_decimal = toa_decimal + diff_len*"0"
+        toa_err    = split_line[index_toa_err + offset_comment]
+        
+        if site in list_sites_T1:
+                site = convert_obs_flag_T1_to_T2(site)
+
+        string_archivename = archivename
+        string_site        = site
+        string_freq        = "%8.3f" % (np.float64(freq))
+        string_dm          = "%.5f" % (np.float64(dm))
+        string_toa         = "%s.%s" % (toa_integer, toa_decimal[:15])
+        string_toa_err     = "%7.3f" % (np.float64(toa_err))
+
+        line_tempo2 = "%s%s %s %s %s %s %s" % (string_comment, string_archivename, string_freq, string_toa, string_toa_err, string_site, string_group_label)
+
+        return line_tempo2
+                        
+
+
+
+
+flag_remove_skip = 0
+string_suffix = ""
+if (len(sys.argv) == 1):
+        print()
+        print("USAGE: %s -tim <timfile> -columns \"{site,archivename,subint,chan,freq,toa,toa_err,dm}\" -format {princeton,tempo2} [-removeskip] " % (os.path.basename(sys.argv[0])))
+        print()
+        print("Available column types:")
+        print("%15s :  %s" % ("site", "Observatory id"))
+        print("%15s :  %s" % ("archivename", "Name of the archive from which the TOA has been extracted"))
+        print("%15s :  %s" % ("source", "Name of the pulsar"))
+        print("%15s :  %s" % ("subint", "Subintegration number from which the TOA has been extracted"))
+        print("%15s :  %s" % ("chan", "Channel number from which the TOA has been extracted"))
+        print("%15s :  %s" % ("freq", "Frequency of the TOA"))
+        print("%15s :  %s" % ("toa", "TOA in MJD"))
+        print("%15s :  %s" % ("toa_err", "TOA uncertainty in microseconds"))
+        exit()
+else:
+        for j in range( 1, len(sys.argv)):
+                if (sys.argv[j] == "-tim"):
+                        timfile = sys.argv[j+1]
+
+                elif (sys.argv[j] == "-removeskip"):
+                        flag_remove_skip = 1
+                        string_cleaned = "_clean_without_skipped"
+                
+                elif (sys.argv[j] == "-columns"):
+                        list_columns = sys.argv[j+1].strip().split(",")
+                elif (sys.argv[j] == "-format"):
+                        output_format = sys.argv[j+1]
+
+                
+
+for i in range(len(list_columns)):
+        print(list_columns[i])
+
+
+
+
+
+                        
+working_dir = os.getcwd()
+
+
+
+
+
+print("working_dir = ", working_dir)
+print() 
+
+list_lines_output_timfile = []
+
+
+current_archive = "unknown"
+
+
+timfile_basename = os.path.splitext(timfile)[0].split("/")[-1]
+
+
+print("timfile = ", timfile)
+print("timfile_basename = ", timfile_basename)
+
+list_lines_current_timfile = []
+list_lines_current_timfile_complete = import_timfile(timfile)
+
+if flag_remove_skip == 1:
+        print("CI STO")
+        flag_skip = 0
+        for l in list_lines_current_timfile_complete:
+                print(l)
+                if l.startswith("SKIP"):
+                        print("ECCO SKIP")
+                        flag_skip = 1
+                elif l.startswith("NOSKIP"):
+                        print("ECCO NOSKIP")
+                        flag_skip = 0
+                elif (flag_skip == 0):
+                        list_lines_current_timfile.append(l)
+
+else:
+        list_lines_current_timfile = copy.deepcopy(list_lines_current_timfile_complete)
+
+print("list_lines_current_timfile_complete, list_lines_current_timfile", len(list_lines_current_timfile_complete), len(list_lines_current_timfile))
+
+
+
+
+flag_put_label = 0
+group_count = 0
+string_group_label = ""
+
+
+for j in range(len(list_lines_current_timfile)):
+        print(list_lines_current_timfile[j])
+        
+        line_to_convert = list_lines_current_timfile[j]
+        
+
+        if line_to_convert.strip() =="JUMP":
+                if flag_put_label == 0:
+                        flag_put_label = 1
+                        group_count = group_count + 1
+                        string_group_label = " -i group_%02d" % (group_count)
+                elif flag_put_label == 1:
+                        flag_put_label = 0
+                        string_group_label = ""
+
+
+        if output_format == "princeton":
+                line_to_write = convert_from_model_to_princeton(list_columns, line_to_convert)
+        elif output_format == "tempo2":
+                line_to_write = convert_from_model_to_tempo2(list_columns, line_to_convert, string_group_label)
+        list_lines_output_timfile.append(line_to_write)
+
+if output_format == "princeton":
+        string_suffix = "_convT1"
+elif output_format == "tempo2":
+        string_suffix = "_convT2"
+
+
+output_timefile_name = timfile_basename + "%s.tim" % (string_suffix)
+output_timfile = open(output_timefile_name, "w")
+if output_format == "tempo2":
+        output_timfile.write("FORMAT 1\n")
+
+
+for n in range(len(list_lines_output_timfile)):
+        output_timfile.write("%s\n" % (list_lines_output_timfile[n]))
+output_timfile.close()
+
+
+
+
+exit()
+
+
+
